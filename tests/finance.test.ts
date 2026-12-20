@@ -1,0 +1,14 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {ledger,PERIODS,summarize,assets,liabilities,forecast,npv,irr,payback,sum,ratio} from "../lib/finance";
+import {csvText,paginate} from "../lib/utils";
+const close=(a:number,b:number)=>assert.ok(Math.abs(a-b)<1e-7,`${a} != ${b}`);
+test("12 months, all monthly balances reconcile",()=>{assert.equal(ledger.length,12);for(const m of ledger){close(assets(m.closing),liabilities(m.closing)+m.closing.equity);close(m.closing.cash-m.opening.cash,m.cfo+m.cfi+m.cff);close(m.closing.equity-m.opening.equity,m.net-m.dividend)}});
+test("quarter and yearly results reconcile",()=>{const year=summarize("FY 2026");close(year.revenue,sum(PERIODS.slice(1).map(p=>summarize(p).revenue)));close(year.net,sum(PERIODS.slice(1).map(p=>summarize(p).net)));assert.equal(year.days,365);for(const p of PERIODS){const s=summarize(p);close(s.closing.cash-s.opening.cash,s.cfo+s.cfi+s.cff);close(assets(s.closing),liabilities(s.closing)+s.closing.equity)}});
+test("P&L reconciles through net profit",()=>{for(const p of PERIODS){const s=summarize(p);close(s.revenue-s.cogs,s.gross);close(s.gross-s.opex,s.ebitda);close(s.ebitda-s.depreciation-s.interest-s.tax,s.net);close(sum(s.costs.map(c=>c.value)),s.cogs+s.opex)}});
+test("cash flow and cost units reconcile",()=>{const s=summarize("FY 2026");close(s.cfo,s.net+s.depreciation+s.opening.ar-s.closing.ar+s.opening.inventory-s.closing.inventory+s.closing.ap-s.opening.ap);close(s.cfi,-s.capex);close(s.cff,s.debtChange-s.dividend);assert.ok(s.volume>0)});
+test("ratios use correct balances and period denominators",()=>{const s=summarize("Q2 2026");close(s.roa,s.net/((assets(s.opening)+assets(s.closing))/2));close(s.roe,s.net/((s.opening.equity+s.closing.equity)/2));close(s.current,(s.closing.cash+s.closing.ar+s.closing.inventory)/s.closing.ap);close(s.der,liabilities(s.closing)/s.closing.equity);close(s.ccc,s.dso+s.dio-s.dpo);close(s.dpo,(s.opening.ap+s.closing.ap)/2/s.purchases*s.days)});
+test("forecast responds to driver changes and reconciles",()=>{const x=forecast(8,68,9),y=forecast(16,68,9),z=forecast(8,75,9);assert.equal(x.length,12);assert.ok(sum(y.map(r=>r.revenue))>sum(x.map(r=>r.revenue)));assert.ok(sum(z.map(r=>r.net))<sum(x.map(r=>r.net)));for(const r of x)close(r.revenue-r.cogs-r.opex,r.ebitda)});
+test("NPV includes time zero and IRR finds conventional root",()=>{close(npv(.1,[-100,110]),0);close(irr([-100,110])!,0.1);close(irr([-100,90])!,-0.1);assert.equal(irr([-100,0]),null);assert.equal(irr([-100,150,-30]),null)});
+test("payback fractional year and unrecovered projects",()=>{close(payback([-100,60,60])!,1+40/60);assert.equal(payback([-100,20,20]),null);assert.equal(payback([-100,100]),1)});
+test("CSV formula safety and pagination",()=>{assert.equal(csvText([["=SUM(A1)",-2,'a"b']]),"\"'=SUM(A1)\",\"-2\",\"a\"\"b\"");assert.deepEqual(paginate([1,2,3],2,2).items,[3])});
