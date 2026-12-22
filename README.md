@@ -12,8 +12,6 @@ Indigo combines an indigo–violet visual system with a deterministic fictional 
 
 ## Screenshots
 
-Authentic screenshots captured from the running production application with Playwright and headless Chromium. No design mockups.
-
 ### Executive overview
 
 ![Executive overview](docs/screenshots/01-overview.png)
